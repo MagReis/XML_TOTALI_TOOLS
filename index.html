@@ -49,11 +49,11 @@
     <p class="hint">O botão gera o UPDATE do PostgreSQL em guarda e o UPDATE do Oracle em tt_ven, usando os mesmos dados.</p>
     <div class="grid">
       <div><label for="newKey">Nova chave (44 dígitos)</label><input id="newKey" type="text" inputmode="numeric" autocomplete="off" maxlength="44" placeholder="Digite ou cole a nova chave"></div>
-      <div><label for="protocol">Protocolo (gua_protocolo)</label><input id="protocol" type="text" maxlength="50" placeholder="Informe o protocolo"></div>
-      <div><label for="series">Série (gua_codser)</label><input id="series" type="text" maxlength="20" placeholder="Informe a série"></div>
-      <div><label for="branch">Filial (gua_codfil)</label><input id="branch" type="text" maxlength="20" placeholder="Informe a filial"></div>
+      <div><label for="protocol">Protocolo (gua_protocolo)</label><input id="protocol" type="text" maxlength="15" placeholder="Informe 15 caracteres"></div>
+      <div><label for="series">Série (gua_codser)</label><input id="series" type="text" maxlength="2" placeholder="CE, CV ou 2"></div>
+      <div><label for="branch">Filial (gua_codfil)</label><input id="branch" type="text" maxlength="3" inputmode="numeric" placeholder="Até 3 caracteres"></div>
     </div>
-    <p class="hint">A chave precisa ter exatamente 44 dígitos. O XML corrigido será incluído no script automaticamente.</p>
+    <p class="hint">Chave: 44 dígitos. Protocolo: 15 caracteres. Série: CE, CV ou 2. Filial: até 3 caracteres, preenchida com zeros à esquerda.</p>
     <div class="row actions">
       <button id="makeSql">Corrigir XML e gerar UPDATEs</button>
       <button id="copyPg" class="secondary" disabled>Copiar UPDATE PostgreSQL</button>
@@ -114,9 +114,13 @@
     if (!/^\d{44}$/.test(replacement)) return say('A nova chave precisa ter exatamente 44 dígitos.', 'error');
     const protocol = document.querySelector('#protocol').value.trim();
     const series = document.querySelector('#series').value.trim();
-    const branch = document.querySelector('#branch').value.trim();
-    if (!protocol || !series || !branch) return say('Preencha protocolo, série e filial.', 'error');
-    if (protocol.length > 50 || series.length > 20 || branch.length > 20) return say('Confira o tamanho dos campos: protocolo até 50 caracteres; série e filial até 20.', 'error');
+    const branchField = document.querySelector('#branch');
+    const branchInput = branchField.value.trim();
+    if (protocol.length !== 15) return say('O protocolo precisa ter exatamente 15 caracteres.', 'error');
+    if (!/^(CE|CV|2)$/.test(series)) return say('A série deve ser CE, CV ou 2.', 'error');
+    if (!branchInput || branchInput.length > 3) return say('Informe a filial com 1 a 3 caracteres; ela será completada com zeros à esquerda.', 'error');
+    const branch = branchInput.padStart(3, '0');
+    branchField.value = branch;
 
     const matches = [...source.matchAll(keyPattern)];
     const counts = new Map();
