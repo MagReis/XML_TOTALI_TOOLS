@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manutenção de XML</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #182230; background: #f3f6fa; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px 18px; }
+    main { max-width: 960px; margin: auto; background: white; border: 1px solid #dbe2ea; border-radius: 16px; padding: 28px; box-shadow: 0 8px 30px #16243a0c; }
+    h1 { margin: 0 0 4px; font-size: 1.7rem; } .intro { margin: 0 0 24px; color: #526174; }
+    label { display: block; font-weight: 650; margin: 18px 0 7px; }
+    textarea, input[type=text] { width: 100%; border: 1px solid #bdc9d6; border-radius: 9px; padding: 12px; font: 14px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; color: #172233; background: #fff; }
+    textarea { min-height: 250px; resize: vertical; }
+    input[type=text] { min-height: 46px; }
+    select { width: 100%; min-height: 46px; border: 1px solid #bdc9d6; border-radius: 9px; padding: 10px 12px; font: inherit; color: #172233; background: #fff; }
+    .sql-section { border-top: 1px solid #e1e7ee; margin-top: 32px; padding-top: 22px; }
+    h2 { margin: 0; font-size: 1.3rem; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+    #pgResult, #oraResult { margin-top: 18px; min-height: 280px; }
+    .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    button, .file-button { display: inline-flex; border: 0; border-radius: 9px; padding: 11px 16px; font: 650 15px system-ui,sans-serif; cursor: pointer; background: #1769d2; color: white; }
+    button.secondary, .file-button { background: #e9eff7; color: #1a3558; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    input[type=file] { display:none; }
+    .actions { margin-top: 18px; }
+    #status { min-height: 26px; margin: 14px 0 0; color: #334155; }
+    .hint { font-size: .9rem; color: #637184; margin: 6px 0; }
+    .success { color: #137344 !important; } .error { color: #b42318 !important; }
+    @media (max-width: 600px) { main { padding: 20px 16px; } textarea { min-height: 200px; } .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Manutenção de XML</h1>
+  <p class="intro">Informe o XML, a nova chave e os dados do registro. A ferramenta gera os updates correspondentes para PostgreSQL e Oracle.</p>
+
+  <label for="xml">XML original</label>
+  <textarea id="xml" spellcheck="false" placeholder="Cole o conteúdo do XML aqui..."></textarea>
+  <div class="row" style="margin-top:10px">
+    <label class="file-button" for="file">Abrir arquivo XML</label>
+    <input id="file" type="file" accept=".xml,text/xml,application/xml">
+    <span class="hint">O arquivo é processado somente neste navegador.</span>
+  </div>
+
+  <section class="sql-section">
+    <h2>Dados para os UPDATEs</h2>
+    <p class="hint">O botão gera o UPDATE do PostgreSQL em guarda e o UPDATE do Oracle em tt_ven, usando os mesmos dados.</p>
+    <div class="grid">
+      <div><label for="newKey">Nova chave (44 dígitos)</label><input id="newKey" type="text" inputmode="numeric" autocomplete="off" maxlength="44" placeholder="Digite ou cole a nova chave"></div>
+      <div><label for="protocol">Protocolo (gua_protocolo)</label><input id="protocol" type="text" maxlength="50" placeholder="Informe o protocolo"></div>
+      <div><label for="series">Série (gua_codser)</label><input id="series" type="text" maxlength="20" placeholder="Informe a série"></div>
+      <div><label for="branch">Filial (gua_codfil)</label><input id="branch" type="text" maxlength="20" placeholder="Informe a filial"></div>
+    </div>
+    <p class="hint">A chave precisa ter exatamente 44 dígitos. O XML corrigido será incluído no script automaticamente.</p>
+    <div class="row actions">
+      <button id="makeSql">Corrigir XML e gerar UPDATEs</button>
+      <button id="copyPg" class="secondary" disabled>Copiar UPDATE PostgreSQL</button>
+      <button id="copyOra" class="secondary" disabled>Copiar UPDATE Oracle</button>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <label for="pgResult">UPDATE PostgreSQL — guarda</label>
+    <textarea id="pgResult" spellcheck="false" readonly placeholder="O UPDATE do PostgreSQL aparecerá aqui..."></textarea>
+    <div class="row actions">
+      <button id="downloadPg" class="secondary" disabled>Baixar UPDATE PostgreSQL</button>
+    </div>
+    <label for="oraResult">UPDATE Oracle — tt_ven</label>
+    <textarea id="oraResult" spellcheck="false" readonly placeholder="O UPDATE do Oracle aparecerá aqui..."></textarea>
+    <div class="row actions">
+      <button id="downloadOra" class="secondary" disabled>Baixar UPDATE Oracle</button>
+    </div>
+  </section>
+</main>
+<script>
+  const xml = document.querySelector('#xml');
+  const newKey = document.querySelector('#newKey');
+  const status = document.querySelector('#status');
+  const pgResult = document.querySelector('#pgResult');
+  const oraResult = document.querySelector('#oraResult');
+  const copyPg = document.querySelector('#copyPg');
+  const downloadPg = document.querySelector('#downloadPg');
+  const copyOra = document.querySelector('#copyOra');
+  const downloadOra = document.querySelector('#downloadOra');
+  let correctedXml = '';
+  const keyPattern = /(?<!\d)\d{44}(?!\d)/g;
+
+  function invalidateResult() {
+    correctedXml = '';
+    pgResult.value = oraResult.value = '';
+    copyPg.disabled = downloadPg.disabled = copyOra.disabled = downloadOra.disabled = true;
+  }
+  xml.addEventListener('input', invalidateResult);
+  newKey.addEventListener('input', invalidateResult);
+  for (const id of ['protocol', 'series', 'branch']) {
+    document.querySelector(`#${id}`).addEventListener('input', invalidateResult);
+  }
+
+  document.querySelector('#file').addEventListener('change', async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    xml.value = await file.text();
+    invalidateResult();
+    say(`Arquivo carregado: ${file.name}.`, '');
+  });
+
+  document.querySelector('#makeSql').addEventListener('click', () => {
+    pgResult.value = oraResult.value = '';
+    copyPg.disabled = downloadPg.disabled = copyOra.disabled = downloadOra.disabled = true;
+    correctedXml = '';
+    const source = xml.value;
+    const replacement = newKey.value.trim();
+    if (!source.trim()) return say('Adicione o XML antes de continuar.', 'error');
+    if (!/^\d{44}$/.test(replacement)) return say('A nova chave precisa ter exatamente 44 dígitos.', 'error');
+    const protocol = document.querySelector('#protocol').value.trim();
+    const series = document.querySelector('#series').value.trim();
+    const branch = document.querySelector('#branch').value.trim();
+    if (!protocol || !series || !branch) return say('Preencha protocolo, série e filial.', 'error');
+    if (protocol.length > 50 || series.length > 20 || branch.length > 20) return say('Confira o tamanho dos campos: protocolo até 50 caracteres; série e filial até 20.', 'error');
+
+    const matches = [...source.matchAll(keyPattern)];
+    const counts = new Map();
+    for (const match of matches) counts.set(match[0], (counts.get(match[0]) || 0) + 1);
+    const candidates = [...counts.entries()].filter(([, count]) => count === 3);
+    if (candidates.length !== 1) {
+      if (!matches.length) return say('Não encontrei nenhuma sequência de 44 dígitos no XML.', 'error');
+      if (candidates.length > 1) return say('Encontrei mais de uma chave repetida três vezes. O XML não foi alterado.', 'error');
+      return say('Não encontrei uma mesma chave com exatamente três ocorrências. O XML não foi alterado.', 'error');
+    }
+    const [oldKey] = candidates[0];
+    if (oldKey === replacement) return say('A nova chave é igual à chave atual; nenhuma alteração foi necessária.', 'error');
+    correctedXml = source.replaceAll(oldKey, replacement);
+
+    let parsed;
+    try {
+      parsed = new DOMParser().parseFromString(correctedXml, 'application/xml');
+      if (parsed.querySelector('parsererror')) return say('O XML corrigido não está bem formado; não foi possível ler nNF.', 'error');
+    } catch { return say('Não foi possível interpretar o XML corrigido.', 'error'); }
+    const nfNode = parsed.getElementsByTagName('nNF')[0];
+    const invoiceNumber = nfNode?.textContent?.trim();
+    if (!invoiceNumber || !/^\d+$/.test(invoiceNumber) || Number(invoiceNumber) > 2147483647) {
+      return say('A tag nNF precisa conter um número inteiro válido para gua_numnot (int4).', 'error');
+    }
+    const pgLiteral = value => `'${value.replaceAll("'", "''")}'`;
+    let tag = '$xml$';
+    while (correctedXml.includes(tag)) tag = `$xml${tag.length}$`;
+    const postgresSql = `-- PostgreSQL: tabela guarda
+UPDATE guarda
+SET
+    gua_situacao = '1',
+    gua_chavea = ${pgLiteral(newKey.value.trim())},
+    gua_protocolo = ${pgLiteral(protocol)},
+    gua_xml = ${tag}${correctedXml}${tag}
+WHERE
+    gua_numnot = ${invoiceNumber}
+    AND gua_codser = ${pgLiteral(series)}
+    AND gua_codfil = ${pgLiteral(branch)};`;
+    const oracleSql = `-- Oracle: tabela tt_ven
+UPDATE tt_ven
+SET
+    chavea = ${pgLiteral(replacement)},
+    proaut = ${pgLiteral(protocol)},
+    flgnfe = '1'
+WHERE
+    flgest = 'Q'
+    AND codfil = ${pgLiteral(branch)}
+    AND codser = ${pgLiteral(series)}
+    AND numnot = ${pgLiteral(invoiceNumber)}
+    AND flgnfe = '0';`;
+    pgResult.value = postgresSql;
+    oraResult.value = oracleSql;
+    copyPg.disabled = downloadPg.disabled = copyOra.disabled = downloadOra.disabled = false;
+    say('XML corrigido e UPDATEs para PostgreSQL e Oracle gerados. Confira os WHEREs antes de executar.', 'success');
+  });
+
+  async function copyStatement(textarea, label) {
+    try { await navigator.clipboard.writeText(textarea.value); say(`UPDATE ${label} copiado.`, 'success'); }
+    catch { textarea.focus(); textarea.select(); say(`Selecione e copie o UPDATE ${label}.`, 'error'); }
+  }
+  function downloadStatement(textarea, filename) {
+    const blob = new Blob([textarea.value], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = filename; link.click();
+    URL.revokeObjectURL(url);
+  }
+  copyPg.addEventListener('click', () => copyStatement(pgResult, 'PostgreSQL'));
+  downloadPg.addEventListener('click', () => downloadStatement(pgResult, 'update-postgresql.sql'));
+  copyOra.addEventListener('click', () => copyStatement(oraResult, 'Oracle'));
+  downloadOra.addEventListener('click', () => downloadStatement(oraResult, 'update-oracle.sql'));
+  function say(message, kind) { status.textContent = message; status.className = kind; }
+</script>
+</body>
+</html>
