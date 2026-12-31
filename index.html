@@ -138,8 +138,13 @@
     } catch { return say('Não foi possível interpretar o XML corrigido.', 'error'); }
     const nfNode = parsed.getElementsByTagName('nNF')[0];
     const invoiceNumber = nfNode?.textContent?.trim();
-    if (!invoiceNumber || !/^\d+$/.test(invoiceNumber) || Number(invoiceNumber) > 2147483647) {
+    if (!invoiceNumber || !/^\d+$/.test(invoiceNumber) || invoiceNumber.length > 9 || Number(invoiceNumber) > 2147483647) {
       return say('A tag nNF precisa conter um número inteiro válido para gua_numnot (int4).', 'error');
+    }
+    const keyInvoiceNumber = replacement.slice(25, 34);
+    const expectedKeyInvoiceNumber = invoiceNumber.padStart(9, '0');
+    if (keyInvoiceNumber !== expectedKeyInvoiceNumber) {
+      return say('A nova chave não corresponde ao nNF do XML. Confira a chave antes de gerar os UPDATEs.', 'error');
     }
     const pgLiteral = value => `'${value.replaceAll("'", "''")}'`;
     let tag = '$xml$';
